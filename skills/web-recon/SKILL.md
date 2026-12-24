@@ -61,3 +61,17 @@ pwcli -s=<会话名> close                         # 用完必须关
 
 - `web-auth-access` / `web-file-path` / `web-waf-bypass`
 
+## 工具约定（本机已装，Bash 直接调）
+
+| 工具 | 命令 | 说明 |
+|---|---|---|
+| nuclei | `/usr/local/bin/nuclei` | **必须带 `-no-stdin`**；模板 `/root/nuclei-templates` |
+| httpx | `/usr/local/bin/httpx` | HTTP 探测 / 指纹 |
+| katana | `/usr/local/bin/katana` | 爬虫 |
+| ffuf | `/usr/bin/ffuf` | 目录 / vhost fuzz，字典 `/usr/share/seclists` |
+| dalfox | `/usr/local/bin/dalfox` | XSS |
+| sqlmap | `/usr/bin/sqlmap` | SQLi |
+
+> **nuclei 一律带 `-no-stdin`（或 `< /dev/null`）**：在 SSH 会话、守护进程或管道未关闭 stdin 的环境下，
+> nuclei 会阻塞在 `read(0)` 上——无输出、看起来卡死，直到超时；加 `-no-stdin` 后正常加载模板与扫描。
+> 示例：`nuclei -u https://target -no-stdin -nc -duc -silent`、`nuclei -tl -no-stdin -silent | wc -l`。

@@ -32,9 +32,9 @@ Priority 5: Import/export, template rendering → XXE, SSTI
 
 ```bash
 # 收窄：已知 CVE / 暴露面，不要当开场全量
-nuclei -u https://target.com -t cves/ -severity critical,high
-nuclei -u https://target.com -t exposures/
-nuclei -u https://target.com -t misconfiguration/
+nuclei -no-stdin -u https://target.com -t cves/ -severity critical,high
+nuclei -no-stdin -u https://target.com -t exposures/
+nuclei -no-stdin -u https://target.com -t misconfiguration/
 
 # On subdomain list:
 cat subdomains.txt | nuclei -t exposures/ -t misconfiguration/ -o exposed.txt
@@ -159,3 +159,4 @@ cat subdomains.txt | nuclei -t exposures/ -t misconfiguration/ -o exposed.txt
 /.well-known/                 → Various well-known URIs
 ```
 
+> **nuclei 必须带 `-no-stdin`**：在 SSH 会话、守护进程或管道未关闭 stdin 的环境下，nuclei 会阻塞在 read(0) 上表现为卡死（无输出、最终超时）；加 `-no-stdin`（或 `< /dev/null`）即可正常加载模板与扫描；但**用管道喂目标时不要加 `-no-stdin`**（管道写完会自动关闭，不会阻塞，-no-stdin 会让它忽略 stdin 目标）。模板 14213 个，位于 /root/nuclei-templates。
