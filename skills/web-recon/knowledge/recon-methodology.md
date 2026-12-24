@@ -1,13 +1,13 @@
 > 来源：实战知识库（真实 SRC 战法沉淀，已并入 CkSKILLS_v2）。
-> 与 `rules/` 冲突时以 rules 为准；CORS 按 `/opt/artex/CkSKILLS/../rules/20-min-harm.md` 与团队取舍不主动挖。
+> 与 `rules/` 冲突时以 rules 为准；CORS 按 `../../ck-router/rules/20-min-harm.md` 与团队取舍不主动挖。
 
 # recon-and-methodology
 
-> **测绘节奏只认** `/opt/artex/CkSKILLS/../rules/60-scope-iteration.md` §1.0.1 / §2.1：只搜**当前这一个**种子；本种子剩余活面没挖完禁止新搜。认到战法索引形态只打当前站，禁止拿 Morph 去全网 FOFA。优质根域只回灌，本种子挖完才搜。
+> **测绘节奏只认** `../../ck-router/rules/60-scope-iteration.md` §1.0.1 / §2.1：只搜**当前这一个**种子；本种子剩余活面没挖完禁止新搜。认到战法索引形态只打当前站，禁止拿 Morph 去全网 FOFA。优质根域只回灌，本种子挖完才搜。
 >
 > **全量 nuclei 不当进度。** nuclei 只在需要已知 CVE / 暴露面（actuator、swagger、已知中间件）时辅助；禁止把「全量模板扫一遍」当本站矩阵。
 >
-> 调搜用 MCP `fofa`（`fofa__get_alerts`），不要自己 curl。Key 在 MCP 配置的 `[mcp_servers.fofa.env]`：主号 → backup → backup2，`fofa.py` 遇 429/820041 自动切。限流闸认 `/opt/artex/CkSKILLS/../rules/60-scope-iteration.md` §2.1.4。**禁止**把 email / key 写进本文件或对话。
+> 调搜用 MCP `fofa`（`fofa__get_alerts`），不要自己 curl。Key 在 MCP 配置的 `[mcp_servers.fofa.env]`：主号 → backup → backup2，`fofa.py` 遇 429/820041 自动切。限流闸认 `../../ck-router/rules/60-scope-iteration.md` §2.1.4。**禁止**把 email / key 写进本文件或对话。
 
 ### FOFA 最短语法（备忘，不是开场）
 
@@ -27,7 +27,7 @@ status_code="200"
 组合 && ；排除 !=
 ```
 
-Quake / 凤鸟只补**当前种子**缺口，不当开场必跑。语法对照与 ROI 过滤见下文各节；过滤仍服从 `/opt/artex/CkSKILLS/../rules/60-scope-iteration.md` 去废 / 去非存活 / 股权闸。
+Quake / 凤鸟只补**当前种子**缺口，不当开场必跑。语法对照与 ROI 过滤见下文各节；过滤仍服从 `../../ck-router/rules/60-scope-iteration.md` 去废 / 去非存活 / 股权闸。
 
 # Recon and Methodology
 
@@ -223,7 +223,7 @@ https://target.com/backup.zip
 
 ## 7. ZSEANO'S TESTING METHODOLOGY
 
-> **节奏不听本节。** 自由跳 / 一种子 / 力气先砸哪认 `/opt/artex/CkSKILLS/../rules/60-scope-iteration.md` + `src-value` §1.1。本节只当：参数怎么想、错误页/旧版本/移动端 API 别漏。命令和思路仍用。
+> **节奏不听本节。** 自由跳 / 一种子 / 力气先砸哪认 `../../ck-router/rules/60-scope-iteration.md` + `src-value` §1.1。本节只当：参数怎么想、错误页/旧版本/移动端 API 别漏。命令和思路仍用。
 
 ### Core Philosophy
 1. **Go deep on one program** rather than spread across many — learn the application thoroughly

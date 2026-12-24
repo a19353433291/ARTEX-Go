@@ -16,10 +16,10 @@ description: 结构化安全数据检索（kb/）。当需要查 CVE 编号/影�
 
 | 你要什么 | 去哪 |
 |---|---|
-| CVE / 影响版本 / PoC | `/opt/artex/CkSKILLS/kb/vuln/INDEX.md` → 定位单条 → 读 `kb/vuln/<分类>/<ID>.md` |
-| 字典（auth/port/web/regular…） | `/opt/artex/CkSKILLS/kb/dict/INDEX.md`（含每文件行数/用途/标签） |
-| payload（xss/sqli/ssrf/upload/rce…） | `/opt/artex/CkSKILLS/kb/payload/INDEX.md` |
-| 数据规模与更新方式 | `/opt/artex/CkSKILLS/kb/README.md` |
+| CVE / 影响版本 / PoC | `kb/vuln/INDEX.md` → 定位单条 → 读 `kb/vuln/<分类>/<ID>.md` |
+| 字典（auth/port/web/regular…） | `kb/dict/INDEX.md`（含每文件行数/用途/标签） |
+| payload（xss/sqli/ssrf/upload/rce…） | `kb/payload/INDEX.md` |
+| 数据规模与更新方式 | `kb/README.md` |
 
 ## 检索纪律（省上下文）
 

@@ -3,7 +3,7 @@
 
 ## 8. BUG BOUNTY PROGRAM TRIAGE (WHERE TO SPEND TIME)
 
-> **节奏不听本节。** 自由跳种子/换站认 `/opt/artex/CkSKILLS/../rules/60-scope-iteration.md`；力气先砸哪认 `src-value` §1.1。下面 Priority 不是第二套测绘，也不是 SRC 定级。命令和参数思路仍用。
+> **节奏不听本节。** 自由跳种子/换站认 `../../ck-router/rules/60-scope-iteration.md`；力气先砸哪认 `src-value` §1.1。下面 Priority 不是第二套测绘，也不是 SRC 定级。命令和参数思路仍用。
 
 ### High-Value Target Selection
 ```

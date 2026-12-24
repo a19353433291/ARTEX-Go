@@ -12,7 +12,7 @@
 1. **部署**到你能控制、目标渲染服务能访问的 Web 服务器（VPS / 公网目录 / 临时隧道均可）：
 
    ```bash
-   cd .agents/skills/ssrf-internal-network/references
+   cd skills/web-ssrf-render/knowledge/references
    python3 -m http.server 8080
    # 本地起好后用 cloudflared / frp 之类把 8080 暴露成公网 https 或 http 地址
    ```

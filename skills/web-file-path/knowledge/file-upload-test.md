@@ -1,7 +1,7 @@
 > 来源：实战知识库（真实 SRC 战法沉淀，已并入 CkSKILLS_v2）。
-> 与 `rules/` 冲突时以 rules 为准；CORS 按 `/opt/artex/CkSKILLS/../rules/20-min-harm.md` 与团队取舍不主动挖。
+> 与 `rules/` 冲突时以 rules 为准；CORS 按 `../../ck-router/rules/20-min-harm.md` 与团队取舍不主动挖。
 
-> 写不写只认 `/opt/artex/CkSKILLS/../rules/40-evidence-report.md`。本篇是测法：别停在能传能下，跟可执行/路径/SSRF/跨用户业务对象。
+> 写不写只认 `../../ck-router/rules/40-evidence-report.md`。本篇是测法：别停在能传能下，跟可执行/路径/SSRF/跨用户业务对象。
 > 战法索引指针用标题搜。PHP 马 / GIFAR / ImageTragick / 英文附件已砍；没对象存储不要空打跨桶。
 
 # 文件上传漏洞测试手册
@@ -18,7 +18,7 @@
 
 1. 申请凭证的 `identifier` / `key` / `object` / `prefix` / `filename` **长度不校验**时，试 `*`、`**`，再试**置空**和 `/`（有的实现空前缀 = 整桶）  
 2. 一个 `*` 可能落到空桶；**两个以上**可能命中当前业务桶，凭证 `key` 变成通配当前桶  
-3. path / `actionName` / 拼进 Policy 的路径参试 `/opt/artex/CkSKILLS/`、`/opt/artex/CkSKILLS/&/../../`，看签出来的范围是不是扩到根  
+3. path / `actionName` / 拼进 Policy 的路径参试 `../../../`、`../../../&/../../`，看签出来的范围是不是扩到根  
 4. 别人文件的对象 key 往往是 md5：打开文档页，在 JS/接口里搜 `md5sum` / `md5`，不用下载、不用付费  
 5. 用刚领到的 STS：先 GET 对方那个 md5 下原文（跨用户读）；写权只打自己刚传的探测 key 或对方同前缀下的新 key，正文换一串标记 GET 对照。**不要把对方已有 md5 当覆盖目标**  
 6. assumerole 另打一枪：`filename=*-*`（或 `*`）、`Action=*`。有的实现是**后段 Policy 盖前段**，钥匙变成整桶。通了先 `list_objects`（列出他人 key 已证可见；**删/盖只打自己刚传的探测 key**，列出来的真实对象不碰）。**List/Delete 403 别停**：对任意 key GET/PUT。领钥 XHR 不带登录头也打。**sibling drive 匿名票 `illegal user id` 不等于本网关也拒**：匿名 xluser 票过闸的 STS 口照打。query `upload_dir`/`dir` 原样进 OSS Policy 时填 `*`。页面走 CDN 时，强制刷新或等缓存过完再验收  

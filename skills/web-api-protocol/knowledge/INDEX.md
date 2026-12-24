@@ -19,7 +19,7 @@
 | `ghost-bits-cast-test.md` | ghost-bits-cast-test | c = chr((k << 8) | T) | 26.0KB |
 | `graphql-test.md` | GraphQL 安全测试手册 | schema { | 9.9KB |
 | `hpp-test.md` | hpp-test（几乎不交） | — | 416B |
-| `http-host-header-test.md` | http-host-header | 认：清单有重置 / 激活 / 邀请发信口（/opt/artex/CkSKILLS/../r… | 11.8KB |
+| `http-host-header-test.md` | http-host-header | 认：清单有重置 / 激活 / 邀请发信口（../../ck-router/rules/… | 11.8KB |
 | `http-smuggling-test.md` | http-smuggling-test | X: x | 37.2KB |
 | `http2-attacks-test.md` | http2-attacks-test（几乎不交） | — | 323B |
 | `websocket-test.md` | websocket-test | ws.onopen = () => { ws.send('HELLO… | 23.7KB |
