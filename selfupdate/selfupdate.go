@@ -41,12 +41,18 @@ const maxAttempts = 3
 // 刻意不用 CWD：服务化运行时工作目录可能是 / 或任意路径，用 CWD 会让暂存件落到
 // 别处，换装逻辑直接失效。
 type Paths struct {
-	Dir     string // 可执行文件所在目录
-	Current string // 当前运行的二进制        artex      / artex.exe
-	New     string // 暂存的新版本            artex.new  / artex.new.exe
-	Sum     string // 新版本的 sha256（hex）  artex.new.sha256 / artex.new.exe.sha256
-	Old     string // 换装前备份的旧版本      artex.old  / artex.old.exe
-	Marker  string // 升级状态标记            artex.upgrade.json
+	Dir          string // 可执行文件所在目录
+	Current      string // 当前运行的二进制        artex      / artex.exe
+	New          string // 暂存的新版本            artex.new  / artex.new.exe
+	Sum          string // 新版本的 sha256（hex）  artex.new.sha256 / artex.new.exe.sha256
+	Old          string // 换装前备份的旧版本      artex.old  / artex.old.exe
+	Marker       string // 升级状态标记            artex.upgrade.json
+	Notice       string // 跨重启一次性通知        artex.upgrade.notice.json
+	SkillsNew    string // 暂存的新内置 skills     artex.skills.new
+	SkillsSum    string // 暂存 skills 树校验和    artex.skills.new.sha256
+	SkillsOld    string // 换装前备份的旧 skills   artex.skills.old
+	SkillsFailed string // 回滚后保留的失败 skills artex.skills.failed
+	SkillsSwap   string // 手动回滚临时交换目录    artex.skills.swap
 }
 
 // ResolvePaths 按当前可执行文件推导全部升级路径。
@@ -68,12 +74,18 @@ func ResolvePaths() (Paths, error) {
 
 	join := func(suffix string) string { return filepath.Join(dir, stem+suffix+ext) }
 	return Paths{
-		Dir:     dir,
-		Current: exe,
-		New:     join(".new"),
-		Sum:     join(".new") + ".sha256",
-		Old:     join(".old"),
-		Marker:  filepath.Join(dir, stem+".upgrade.json"),
+		Dir:          dir,
+		Current:      exe,
+		New:          join(".new"),
+		Sum:          join(".new") + ".sha256",
+		Old:          join(".old"),
+		Marker:       filepath.Join(dir, stem+".upgrade.json"),
+		Notice:       filepath.Join(dir, stem+".upgrade.notice.json"),
+		SkillsNew:    filepath.Join(dir, stem+".skills.new"),
+		SkillsSum:    filepath.Join(dir, stem+".skills.new.sha256"),
+		SkillsOld:    filepath.Join(dir, stem+".skills.old"),
+		SkillsFailed: filepath.Join(dir, stem+".skills.failed"),
+		SkillsSwap:   filepath.Join(dir, stem+".skills.swap"),
 	}, nil
 }
 
@@ -105,11 +117,44 @@ func writeMarker(path string, m marker) error {
 	return os.WriteFile(path, b, 0o644)
 }
 
+// bootNotice 持久化跨重启的一次性升级结论（例如自动回滚后切回旧版时，
+// 回滚动作那次进程立刻 exit 75，必须落盘才能让下一轮启动起来的旧版把
+// 提示展示给前端）。刻意独立于 artex.upgrade.json，这样即使回滚到老版本
+// 二进制，也不会因为遗留 marker 而误触发二次回滚。
+type bootNotice struct {
+	RolledBack  bool   `json:"rolled_back,omitempty"`
+	FailedStage bool   `json:"failed_stage,omitempty"`
+	Detail      string `json:"detail,omitempty"`
+	At          int64  `json:"at,omitempty"`
+}
+
+func readNotice(path string) (bootNotice, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return bootNotice{}, false
+	}
+	var n bootNotice
+	if json.Unmarshal(b, &n) != nil {
+		return bootNotice{}, false
+	}
+	return n, true
+}
+
+func writeNotice(path string, n bootNotice) error {
+	b, err := json.MarshalIndent(n, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o644)
+}
+
 // cleanStaged 清掉暂存件。换装成功、校验失败、用户取消都走它，避免残留的
-// artex.new 在下次启动时被重新尝试。
+// artex.new 或 artex.skills.new 在下次启动时被重新尝试。
 func cleanStaged(p Paths) {
 	_ = os.Remove(p.New)
 	_ = os.Remove(p.Sum)
+	_ = os.RemoveAll(p.SkillsNew)
+	_ = os.Remove(p.SkillsSum)
 }
 
 // CompareVersions 比较两个版本号，返回 -1/0/1（a<b / a==b / a>b）。

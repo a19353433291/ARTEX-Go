@@ -68,11 +68,12 @@ func run() int {
 	// page can show a live log stream. Do this first, to catch startup logs too.
 	server.StartLogCapture()
 
-	// Self-update bootstrap: swap in a staged binary, or count a post-swap boot
-	// attempt and roll back if the new build keeps dying. Must run before we open
-	// the stores or bind a port — this may end with "exit and let the start script
-	// relaunch me", and there is no point paying for either first.
-	action, upState := selfupdate.Bootstrap()
+	// Self-update bootstrap: swap in a staged binary (+ bundled skills), or count a
+	// post-swap boot attempt and roll back if the new build keeps dying. Must run
+	// before we open the stores or bind a port — this may end with "exit and let the
+	// start script relaunch me", and there is no point paying for either first.
+	skillDir := config.SkillDir()
+	action, upState := selfupdate.Bootstrap(skillDir)
 	server.SetBootUpdateState(upState)
 	if action == selfupdate.Restart {
 		return selfupdate.ExitRestart
@@ -107,7 +108,6 @@ func run() int {
 	settle := time.AfterFunc(selfupdate.SettleDelay, selfupdate.Settle)
 	defer settle.Stop()
 
-	skillDir := config.SkillDir()
 	if abs, err := filepath.Abs(skillDir); err == nil {
 		skillDir = abs
 	}

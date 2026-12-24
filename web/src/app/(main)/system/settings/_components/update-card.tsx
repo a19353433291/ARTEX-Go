@@ -69,7 +69,7 @@ export function UpdateCard() {
     check(true);
   }, [check]);
 
-  // 轮询 /api/health 直到版本号变化。
+  // 轮询 /api/health 直到版本号变化，或检测到自动回滚 / 校验丢弃通知。
   //
   // 判据必须是"版本变了"而不是"能连上了"：换装过程中旧版本会短暂地重新起来一次
   // （那一次只负责把 artex.new 换上去然后立刻退出），只看连通性会误判成功。
@@ -83,9 +83,19 @@ export function UpdateCard() {
         if (r.ok) {
           const j = (await r.json()) as { version?: string };
           if (j.version && j.version !== fromVersion) {
-            toast.success(`已更新到 ${j.version}，正在重新加载页面`);
+            toast.success(`已切换到 ${j.version}，正在重新加载页面`);
             await sleep(800);
             window.location.reload();
+            return;
+          }
+          // 版本没变但服务已恢复：查一次 /api/update/check，若刚发生自动回滚或暂存校验失败则立刻告知用户。
+          const chk = await api.checkUpdate().catch(() => null);
+          if (chk && (chk.rolled_back || chk.boot_notice)) {
+            setInfo(chk);
+            setRestarting(false);
+            setBusy(false);
+            setProgress(null);
+            toast.error(chk.boot_notice || "新版本启动失败，已自动回滚到当前版本");
             return;
           }
         }
@@ -94,6 +104,7 @@ export function UpdateCard() {
       }
     }
     setRestarting(false);
+    setBusy(false);
     toast.error("等待服务重启超时。请检查后端日志，或确认 artex 是通过 start.sh / start.bat 启动的。");
   }, []);
 
@@ -254,7 +265,8 @@ export function UpdateCard() {
         {info?.has_update && info.asset_available !== false && (
           <p className="text-xs text-muted-foreground">
             将下载 <span className="font-mono">{info.asset}</span>
-            {info.size ? `（${humanSize(info.size)}）` : ""}，校验 SHA256 并冒烟测试后才会替换，失败自动保留当前版本。
+            {info.size ? `（${humanSize(info.size)}）` : ""}
+            ，校验 SHA256 并冒烟测试后才会替换程序并同步内置 skills（保留自建 skill），失败自动保留当前版本。
           </p>
         )}
 

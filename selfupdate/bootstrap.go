@@ -41,13 +41,15 @@ type State struct {
 }
 
 // Bootstrap 在 main 的最开头运行，必须在任何监听端口、打开数据库之前调用。
+// skillDir 传入运行时 skill 根目录（通常为 config.SkillDir()）；为空时跳过 skills 同步。
 //
-// 三种局面：
+// 四种局面：
 //
-//	① 存在暂存件 artex.new  → 校验 + 冒烟，通过则换装并要求重启；不通过则丢弃继续跑旧版
-//	② 只剩标记文件          → 说明刚换装完，累计一次尝试；连续失败够多次则回滚
-//	③ 什么都没有            → 正常启动
-func Bootstrap() (Action, State) {
+//	① 存在暂存件 artex.new     → 校验 + 冒烟，通过则换装二进制与 skills 并要求重启；不通过则丢弃继续跑旧版
+//	② 只剩标记文件             → 说明刚换装完，累计一次尝试；连续失败够多次则回滚并写跨重启通知
+//	③ 存在跨重启通知文件       → 上一轮刚刚完成自动回滚，读取并消费通知，照常启动旧版
+//	④ 什么都没有               → 正常启动
+func Bootstrap(skillDir string) (Action, State) {
 	if os.Getenv(smokeEnv) != "" {
 		return Continue, State{}
 	}
@@ -56,16 +58,28 @@ func Bootstrap() (Action, State) {
 		log.Printf("[update] 跳过自举：%v", err)
 		return Continue, State{}
 	}
+	return bootstrap(p, skillDir)
+}
 
+func bootstrap(p Paths, skillDir string) (Action, State) {
 	if _, err := os.Stat(p.New); err == nil {
-		return applyStaged(p)
+		return applyStaged(p, skillDir)
 	}
 
-	m, ok := readMarker(p.Marker)
-	if !ok {
-		return Continue, State{}
+	if m, ok := readMarker(p.Marker); ok {
+		return confirmOrRollback(p, m, skillDir)
 	}
-	return confirmOrRollback(p, m)
+
+	if n, ok := readNotice(p.Notice); ok {
+		_ = os.Remove(p.Notice)
+		return Continue, State{
+			RolledBack:  n.RolledBack,
+			FailedStage: n.FailedStage,
+			Detail:      n.Detail,
+		}
+	}
+
+	return Continue, State{}
 }
 
 // applyStaged 处理"存在暂存件"的局面：校验通过就换装，失败就丢弃。
@@ -73,7 +87,7 @@ func Bootstrap() (Action, State) {
 // 这里是整个升级链路唯一会覆盖可执行文件的地方，也是最后一道闸门——冒烟测试挡掉
 // 下载损坏、架构选错、动态链接缺失这类问题。一旦放行一个跑不起来的二进制，
 // 守护脚本会不知疲倦地反复拉起它，而 Go 代码根本没机会运行，自动回滚也就无从谈起。
-func applyStaged(p Paths) (Action, State) {
+func applyStaged(p Paths, skillDir string) (Action, State) {
 	m, _ := readMarker(p.Marker)
 
 	if err := verifyStaged(p); err != nil {
@@ -81,6 +95,12 @@ func applyStaged(p Paths) (Action, State) {
 		cleanStaged(p)
 		_ = os.Remove(p.Marker)
 		return Continue, State{FailedStage: true, Detail: "新版本校验失败，已丢弃：" + err.Error()}
+	}
+	if err := verifyStagedSkills(p); err != nil {
+		log.Printf("[update] 暂存的内置 skills 未通过校验，已丢弃本次升级：%v", err)
+		cleanStaged(p)
+		_ = os.Remove(p.Marker)
+		return Continue, State{FailedStage: true, Detail: "内置 skills 校验失败，已丢弃：" + err.Error()}
 	}
 
 	if err := swap(p); err != nil {
@@ -90,7 +110,19 @@ func applyStaged(p Paths) (Action, State) {
 		return Continue, State{FailedStage: true, Detail: "换装失败：" + err.Error()}
 	}
 
-	// 换装成功。保留标记，交给下一次启动（跑的就是新版）确认是否稳定。
+	if err := swapSkills(p, skillDir); err != nil {
+		log.Printf("[update] 同步内置 skills 失败，撤销二进制换装并继续运行当前版本：%v", err)
+		// 保持二进制与 skills 一致：把刚换上去的新二进制还原回去。
+		if rerr := revertSwap(p); rerr != nil {
+			log.Printf("[update] 撤销二进制换装失败：%v", rerr)
+		}
+		cleanStaged(p)
+		_ = os.Remove(p.Marker)
+		return Continue, State{FailedStage: true, Detail: "同步内置 skills 失败：" + err.Error()}
+	}
+
+	// 换装成功。清掉旧通知，保留标记交给下一次启动（跑的就是新版）确认是否稳定。
+	_ = os.Remove(p.Notice)
 	m.Attempts = 0
 	if m.StagedAt == 0 {
 		m.StagedAt = time.Now().Unix()
@@ -102,12 +134,21 @@ func applyStaged(p Paths) (Action, State) {
 	return Restart, State{Pending: true}
 }
 
+// revertSwap 撤销刚刚完成的 swap(p)，把 p.Old 放回 p.Current。
+func revertSwap(p Paths) error {
+	_ = os.Remove(p.New)
+	if err := os.Rename(p.Current, p.New); err != nil {
+		return err
+	}
+	return os.Rename(p.Old, p.Current)
+}
+
 // confirmOrRollback 处理"换装后的启动"：累计尝试次数，超限则把旧版换回来。
 //
 // 计数只在 Go 代码跑起来后才递增，所以它覆盖的是"能执行但初始化时崩溃"
 // （配置不兼容、端口被占、DB 迁移炸了）这类故障；"根本无法 exec" 由换装前的
 // 冒烟测试挡住，两者合起来才是完整的。
-func confirmOrRollback(p Paths, m marker) (Action, State) {
+func confirmOrRollback(p Paths, m marker, skillDir string) (Action, State) {
 	m.Attempts++
 	if m.Attempts > maxAttempts {
 		if err := rollback(p); err != nil {
@@ -117,10 +158,23 @@ func confirmOrRollback(p Paths, m marker) (Action, State) {
 			_ = os.Remove(p.Marker)
 			return Continue, State{Detail: "新版本启动失败且回滚失败：" + err.Error()}
 		}
-		log.Printf("[update] 新版本连续 %d 次启动失败，已回滚到 %s，退出以重启（exit %d）",
-			maxAttempts, orUnknown(m.From), ExitRestart)
+		if err := rollbackSkillsAuto(p, skillDir); err != nil {
+			log.Printf("[update] 自动回滚内置 skills 失败（二进制已回滚）：%v", err)
+		}
+		detail := fmt.Sprintf("新版本 %s 连续 %d 次启动失败，已自动回滚到 %s",
+			orUnknown(m.To), maxAttempts, orUnknown(m.From))
+		log.Printf("[update] %s，退出以重启（exit %d）", detail, ExitRestart)
 		_ = os.Remove(p.Marker)
-		return Restart, State{RolledBack: true, Detail: fmt.Sprintf("新版本启动失败，已回滚到 %s", orUnknown(m.From))}
+		// 写入一次性跨重启通知：本次进程立刻 exit 75，下一轮重启起来的旧版会读取并消费它，
+		// 这样前端才能看到 rolled_back / boot_notice 提示。
+		if err := writeNotice(p.Notice, bootNotice{
+			RolledBack: true,
+			Detail:     detail,
+			At:         time.Now().Unix(),
+		}); err != nil {
+			log.Printf("[update] 写回滚通知失败（不影响回滚）：%v", err)
+		}
+		return Restart, State{RolledBack: true, Detail: detail}
 	}
 	if err := writeMarker(p.Marker, m); err != nil {
 		log.Printf("[update] 更新升级标记失败：%v", err)
@@ -237,13 +291,17 @@ func rollback(p Paths) error {
 	return nil
 }
 
-// Rollback 是 /api/update/rollback 的实现：主动退回上一版本。
+// Rollback 是 /api/update/rollback 的实现：主动退回上一版本（二进制与内置 skills 一起可逆交换）。
 // 只做换装，重启同样交给守护脚本（调用方随后以 ExitRestart 退出）。
-func Rollback() error {
+func Rollback(skillDir string) error {
 	p, err := ResolvePaths()
 	if err != nil {
 		return err
 	}
+	return manualRollback(p, skillDir)
+}
+
+func manualRollback(p Paths, skillDir string) error {
 	if _, err := os.Stat(p.Old); err != nil {
 		return errors.New("没有可回滚的上一版本（" + p.Old + " 不存在）")
 	}
@@ -264,7 +322,11 @@ func Rollback() error {
 	if err := os.Rename(tmp, p.Old); err != nil {
 		log.Printf("[update] 回滚后整理备份失败（不影响运行）：%v", err)
 	}
+	if err := rollbackSkillsManual(p, skillDir); err != nil {
+		log.Printf("[update] 手动回滚内置 skills 失败（二进制已切换）：%v", err)
+	}
 	_ = os.Remove(p.Marker)
+	_ = os.Remove(p.Notice)
 	return nil
 }
 

@@ -290,11 +290,13 @@ func (s *Server) updateApply(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "已有一个更新正在进行中")
 		return
 	}
+	// 清掉上一轮启动遗留的 bootState，避免前端在等待重启期间误判成本次更新已回滚。
+	SetBootUpdateState(selfupdate.State{})
 
 	go func() {
 		// 刻意用 s.ctx 而不是请求的 ctx：HTTP 响应一返回请求就结束了，
 		// 挂在它上面下载会立刻被取消。
-		err := selfupdate.Stage(s.ctx, client, rel, current, func(ph selfupdate.Phase, pct int, msg string) {
+		err := selfupdate.Stage(s.ctx, client, rel, current, s.skillDir, func(ph selfupdate.Phase, pct int, msg string) {
 			updHub.publish(ph, pct, msg)
 		})
 		updHub.finish(err)
@@ -311,16 +313,17 @@ func (s *Server) updateApply(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 202, map[string]any{"ok": true, "target": rel.TagName})
 }
 
-// updateRollback 主动退回上一版本（换装前备份的 artex.old）。
+// updateRollback 主动退回上一版本（换装前备份的 artex.old 与内置 skills）。
 func (s *Server) updateRollback(w http.ResponseWriter, r *http.Request) {
 	if _, running := updHub.snapshot(); running {
 		writeErr(w, 409, "更新正在进行中，无法回滚")
 		return
 	}
-	if err := selfupdate.Rollback(); err != nil {
+	if err := selfupdate.Rollback(s.skillDir); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
+	SetBootUpdateState(selfupdate.State{})
 	log.Printf("[update] 已手动回滚到上一版本，即将退出以完成切换")
 	writeJSON(w, 202, map[string]any{"ok": true})
 	go func() {
