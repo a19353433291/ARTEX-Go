@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -110,5 +113,93 @@ WHERE a.key = 'planner'`).Scan(&plannerVars); err != nil {
 	}
 	if agents != wantAgents {
 		t.Fatalf("after re-open want %d agents, got %d", wantAgents, agents)
+	}
+}
+
+// TestBuiltinSkillVisibilityMatchesShippedSkills verifies every entry in
+// builtinSkillVisibility corresponds to a real shipped skill directory with
+// SKILL.md and valid builtin agent keys (runs without PostgreSQL).
+func TestBuiltinSkillVisibilityMatchesShippedSkills(t *testing.T) {
+	if len(builtinSkillVisibility) == 0 {
+		t.Fatal("builtinSkillVisibility must not be empty")
+	}
+	validAgents := make(map[string]bool, len(builtinAgents))
+	for _, a := range builtinAgents {
+		validAgents[a.key] = true
+	}
+	skillsRoot := filepath.Join("..", "skills")
+	for skillName, agentKeys := range builtinSkillVisibility {
+		skillMD := filepath.Join(skillsRoot, skillName, "SKILL.md")
+		if _, err := os.Stat(skillMD); err != nil {
+			t.Errorf("builtinSkillVisibility references %q but %s is missing: %v", skillName, skillMD, err)
+		}
+		if len(agentKeys) == 0 {
+			t.Errorf("builtinSkillVisibility[%q] has no agent keys", skillName)
+		}
+		for _, k := range agentKeys {
+			if !validAgents[k] {
+				t.Errorf("builtinSkillVisibility[%q] references unknown builtin agent %q", skillName, k)
+			}
+		}
+	}
+}
+
+// TestSeedBuiltinSkillVisibilityRespectsUserToggleOff verifies newly built-in
+// skills are seeded to their default agents and a user's toggle-off is NOT
+// resurrected on subsequent startups. Skips when PostgreSQL is unavailable.
+func TestSeedBuiltinSkillVisibilityRespectsUserToggleOff(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Skipf("postgres unavailable (%v) — skipping", err)
+	}
+	defer d.Close()
+
+	worker, err := d.GetAgentByKey("worker")
+	if err != nil || worker == nil {
+		t.Fatalf("worker agent missing: %v", err)
+	}
+	const probeSkill = "ck-router"
+
+	// Ensure seeded on open (even if previously toggled off before this test,
+	// reset its seed flag just for this test and restore original state on cleanup).
+	hadBefore := false
+	if names, err := d.AgentSkillNames(worker.ID); err == nil {
+		hadBefore = slices.Contains(names, probeSkill)
+	}
+	t.Cleanup(func() {
+		_ = d.ToggleSkillVisibility(worker.ID, probeSkill, hadBefore)
+		_ = d.SetSetting("builtin_skill_seed:"+probeSkill, "done")
+	})
+
+	if _, err := d.Exec(`DELETE FROM settings WHERE key=$1`, "builtin_skill_seed:"+probeSkill); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.ToggleSkillVisibility(worker.ID, probeSkill, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.seedBuiltinSkillVisibility(); err != nil {
+		t.Fatalf("seedBuiltinSkillVisibility: %v", err)
+	}
+	names, err := d.AgentSkillNames(worker.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(names, probeSkill) {
+		t.Fatalf("expected %q to be seeded for worker, got %v", probeSkill, names)
+	}
+
+	// Simulate user disabling the skill in UI, then restarting (re-running seed).
+	if err := d.ToggleSkillVisibility(worker.ID, probeSkill, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.seedBuiltinSkillVisibility(); err != nil {
+		t.Fatalf("second seedBuiltinSkillVisibility: %v", err)
+	}
+	names, err = d.AgentSkillNames(worker.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(names, probeSkill) {
+		t.Fatalf("user toggle-off of %q was resurrected on restart", probeSkill)
 	}
 }

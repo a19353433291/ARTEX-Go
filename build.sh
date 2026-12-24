@@ -181,7 +181,13 @@ package_binary() {
     cp start.sh "$package_root/"
     chmod +x "$package_root/start.sh"
   fi
-  cp -R skills "$package_root/"
+  if command -v rsync >/dev/null 2>&1; then
+    mkdir -p "$package_root/skills"
+    rsync -a --exclude='node_modules' --exclude='*.bak.*' skills/ "$package_root/skills/"
+  else
+    cp -R skills "$package_root/"
+    find "$package_root/skills" \( -name node_modules -prune -o -name '*.bak.*' \) -exec rm -rf {} +
+  fi
   cp config.example.json "$package_root/"
   if [ -f README.md ]; then cp README.md "$package_root/"; fi
   (cd "$ARTEX_PACKAGE_DIR" && zip -q -r -9 "$(basename "$archive")" "$(basename "$package_root")")

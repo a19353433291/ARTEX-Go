@@ -8,7 +8,9 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -317,26 +319,52 @@ ON CONFLICT DO NOTHING`, r.kind, r.pattern, r.note); err != nil {
 // builtinSkillVisibility maps a shipped skill's directory name → the built-in
 // agent keys that should see it by default. The skill FILES themselves live on the
 // filesystem (SkillDir, loaded by norma at runtime); DB only carries this visibility
-// binding. Skills omitted here (e.g. playwright-cli, scopesentry) ship invisible by
-// default — the user turns them on per-agent when needed. scopesentry additionally
-// declares `mcps: ScopeSentry`, which only takes effect once it's made visible and
-// that MCP is enabled/configured.
+// binding. Skills omitted here (e.g. scopesentry) ship invisible by default — the
+// user turns them on per-agent when needed. scopesentry additionally declares
+// `mcps: ScopeSentry`, which only takes effect once it's made visible and that MCP
+// is enabled/configured.
 var builtinSkillVisibility = map[string][]string{
-	"api-recon": {"auto", "pentest", "worker"},
+	"api-recon":                {"auto", "pentest", "worker"},
+	"api-security":             {"auto", "pentest", "worker"},
+	"ck-router":                {"auto", "pentest", "worker"},
+	"cve-research-fingerprint": {"auto", "pentest", "worker"},
+	"intel-asset-lookup":       {"auto", "pentest", "worker"},
+	"kb-security-data":         {"auto", "pentest", "worker"},
+	"playwright-cli":           {"auto", "pentest", "worker"},
+	"source-audit":             {"auto", "pentest", "worker"},
+	"web-api-protocol":         {"auto", "pentest", "worker"},
+	"web-auth-access":          {"auto", "pentest", "worker"},
+	"web-deser-xxe":            {"auto", "pentest", "worker"},
+	"web-file-path":            {"auto", "pentest", "worker"},
+	"web-injection":            {"auto", "pentest", "worker"},
+	"web-logic-race":           {"auto", "pentest", "worker"},
+	"web-recon":                {"auto", "pentest", "worker"},
+	"web-ssrf-render":          {"auto", "pentest", "worker"},
+	"web-waf-bypass":           {"auto", "pentest", "worker"},
+	"web-xss-frontend":         {"auto", "pentest", "worker"},
 }
 
 // seedBuiltinSkillVisibility binds the shipped built-in skills to their default
-// agents. Insert-if-absent (ON CONFLICT DO NOTHING) so a user's later toggle-off is
-// never resurrected on restart — matches the browser-MCP / intercept-rule seed policy.
+// agents once per skill. Gated by a per-skill settings flag (builtin_skill_seed:<name>)
+// because ToggleSkillVisibility deletes rows when turning a skill off — without the
+// gate, restarting would resurrect skills the user explicitly disabled. Adding a new
+// entry to builtinSkillVisibility automatically seeds once on both fresh and upgraded DBs.
 func (d *DB) seedBuiltinSkillVisibility() error {
-	for skillName, agentKeys := range builtinSkillVisibility {
-		for _, key := range agentKeys {
+	for _, skillName := range slices.Sorted(maps.Keys(builtinSkillVisibility)) {
+		flagKey := "builtin_skill_seed:" + skillName
+		if v, _, _ := d.GetSetting(flagKey); v == "done" {
+			continue
+		}
+		for _, key := range builtinSkillVisibility[skillName] {
 			if _, err := d.Exec(`
 INSERT INTO agent_skill_visibility(agent_id, skill_name, enabled)
 SELECT id, $2, true FROM agents WHERE key=$1
 ON CONFLICT (agent_id, skill_name) DO NOTHING`, key, skillName); err != nil {
 				return fmt.Errorf("skill %s → agent %s: %w", skillName, key, err)
 			}
+		}
+		if err := d.SetSetting(flagKey, "done"); err != nil {
+			return fmt.Errorf("mark skill %s seeded: %w", skillName, err)
 		}
 	}
 	return nil

@@ -1,5 +1,6 @@
 .git
 **/node_modules
+*.bak.*
 web/.next
 web/out
 server/webui/dist
