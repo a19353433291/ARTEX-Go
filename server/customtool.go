@@ -364,7 +364,13 @@ func (s *Server) runScriptTool(ctx context.Context, key string, execRaw json.Raw
 		if tc.WorkingDir != "" {
 			workDir = tc.WorkingDir
 		}
-		sessionEnv = tc.Env
+		sessionEnv = append([]string(nil), tc.Env...)
+	}
+	if s.m != nil && strings.TrimSpace(s.m.dir) != "" {
+		sessionEnv = append(sessionEnv, "ARTEX_DATA_DIR="+s.m.dir)
+	}
+	if strings.TrimSpace(s.skillDir) != "" {
+		sessionEnv = append(sessionEnv, "ARTEX_SKILL_DIR="+s.skillDir)
 	}
 	body, err := execPython(ctx, interp, key, spec.Code, params, workDir, sessionEnv, timeoutOr(spec.TimeoutMs, 120000))
 	if err != nil {
